@@ -127,9 +127,23 @@ MONO = Font(ROOT / "scripts/fonts/IBMPlexMono-Regular.ttf")
 
 
 class Art:
-    def __init__(self, h, title): self.h, self.title, self.b = h, title, []
+    def __init__(self, h, title): self.h, self.title, self.b, self.css = h, title, [], []
 
     def add(self, s): self.b.append(s)
+
+    def anim(self, total, frames, delay=0, ease="ease-in-out"):
+        """Class attribute for an endless animation. frames: [(seconds, css)]. Without motion, the finished picture shows."""
+        keys = "".join(f"{100 * t / total:.2f}%{{{css}}}" for t, css in frames)
+        if keys not in self.css: self.css.append(keys)
+        n = self.css.index(keys)
+        return f'class="m" style="animation:a{n} {total}s {ease} {delay:.2f}s infinite"'
+
+    def show(self, start, total, pop=False):
+        """Open a group that appears at `start` seconds and stays until the story restarts."""
+        off, on = ("opacity:0;transform:scale(.6)", "opacity:1;transform:none") if pop else ("opacity:0", "opacity:1")
+        self.add(f"<g {self.anim(total, [(0, off), (start, off), (start + .4, on), (total - .4, on), (total, off)])}>")
+
+    def end(self): self.add("</g>")
 
     def text(self, s, x, y, size=26, color="ink", font=REG, anchor="start"):
         w = font.width(s, size)
@@ -141,8 +155,8 @@ class Art:
     def kawung(self, cx, cy, cell, v, color="indigo", delay=None):
         """One number, 0 to 1, as a four-petal flower."""
         r = cell / 2 * (0.3 + 0.7 * max(0, min(1, v)))
-        anim = f' class="bloom" style="animation-delay:{delay:.2f}s"' if delay is not None else ""
-        self.add(f'<g transform="translate({cx:.1f} {cy:.1f}) scale({r:.2f})"><use href="#k"{anim} fill="{{{color}}}"/></g>')
+        anim = "" if delay is None else " " + self.anim(7, [(0, "transform:none"), (1.4, "transform:scale(.45) rotate(45deg)"), (2.8, "transform:rotate(90deg)"), (7, "transform:rotate(90deg)")], delay)
+        self.add(f'<g transform="translate({cx:.1f} {cy:.1f}) scale({r:.2f})"><g{anim}><use href="#k" fill="{{{color}}}"/></g></g>')
 
     def rect(self, x, y, w, h, fill="none", rx=10, stroke=None, sw=3, extra=""):
         f = fill if fill == "none" or fill[0] == "#" else f"{{{fill}}}"
@@ -160,8 +174,9 @@ class Art:
     def save(self, name):
         petal = "M.1 .1C.12 .52 .42 .9 .93 .93C.9 .42 .52 .12 .1 .1Z"
         flower = "".join(f'<path d="{petal}" transform="rotate({a})"/>' for a in (0, 90, 180, 270))
-        css = ("@keyframes bloom{from{transform:scale(0)}}.bloom{animation:bloom .7s cubic-bezier(.2,.8,.3,1) backwards}"
-               ".still{display:none}@media(prefers-reduced-motion:reduce){.bloom{animation:none}.mover{display:none}.still{display:inline}}")
+        css = "".join(f"@keyframes a{n}{{{keys}}}" for n, keys in enumerate(self.css))
+        css += (".box .m,.m.box{transform-box:fill-box;transform-origin:center}.still{display:none}"
+                "@media(prefers-reduced-motion:reduce){.m{animation:none!important}.mover{display:none}.still{display:inline}}")
         body = "\n".join(self.b)
         for theme, colors in THEMES.items():
             b = body
@@ -178,7 +193,7 @@ def hero():
         for c in range(16):
             d = math.hypot(c - 11.5, (r - 1) * 1.3)
             v = 0.12 + 0.88 * math.exp(-(d / 5.2) ** 2)
-            a.kawung(cell * (c + .5), cell * (r + .5), cell, v, "soga" if d < 1.6 else "indigo" if v > .3 else "faint", d * .07)
+            a.kawung(cell * (c + .5), cell * (r + .5), cell, v, "soga" if d < 1.6 else "indigo" if v > .3 else "faint", d * .28 - 7)
     a.text("Mahatma Kawa", 0, 282, 92, font=BOLD)
     a.text("I build with language models, and I like knowing why they work.", 0, 342, 31, "soft")
     a.save("hero")
@@ -206,7 +221,8 @@ def dream():
         a.text(name, 0, y + 34, 30, font=BOLD)
         a.text("Context", 0, y + 72, 25, "soft")
         x = chip(0, y + 86, "task", "panel", "ink")
-        if note: chip(x, y + 86, "note", paper, dark)
+        if note:
+            a.show(6.9, total); chip(x, y + 86, "note", paper, dark); a.end()
         a.rect(226, y, 734, 160, "panel", 14)
         a.add(f'<path fill="{{faint}}" d="M226 {ground}H590V{y + 160}H240A14 14 0 0 1 226 {y + 146}ZM676 {ground}H960V{y + 146}A14 14 0 0 1 946 {y + 160}H676Z"/>')
         a.line(f"M548 {ground}V{ground - 30}", "soft", 7)  # the tree that marks the hole
@@ -216,10 +232,12 @@ def dream():
         if note: path, end = f"M262 {ground}H572C600 {y - 4} 666 {y - 4} 694 {ground}H872", (872, ground)
         else: path, end = f"M262 {ground}H596C622 {ground} 633 {ground + 12} 633 {y + 152}", (633, y + 152)
         a.line(path, color, 4, 'stroke-dasharray="2 11"')
+        a.show(start + seconds * (.8 if note else 1), total)
         a.text(verdict, 246, y + 38, 27, color, BOLD)
+        a.end()
         t0, t1 = start / total, (start + seconds) / total
         a.add(f'<g class="still" transform="translate({end[0]} {end[1]})">{robot(color)}</g>')
-        a.add(f'<g class="mover">{robot(color)}<animateMotion dur="{total}s" repeatCount="4" fill="freeze" calcMode="linear" '
+        a.add(f'<g class="mover">{robot(color)}<animateMotion dur="{total}s" repeatCount="indefinite" calcMode="linear" '
               f'keyPoints="0;0;1;1" keyTimes="0;{t0:.3f};{t1:.3f};1" path="{path}"/></g>')
 
     lane(0, "Run 1", False, "Falls in the hole", .5, 2.4)
@@ -228,8 +246,10 @@ def dream():
     a.add('<path fill="#F2C879" d="M66 392A30 30 0 1 0 66 450A36 36 0 0 1 66 392Z"/>')
     a.text("Dream", 92, 414, 30, "#FFFFFF", BOLD)
     a.text("reads both runs, writes a note", 92, 450, 25, "#C9D4F7")
+    a.show(6.2, total)
     a.rect(494, 384, 442, 76, paper, 6)
     a.text("hole after the tree: jump", 519, 431, 25, dark, MONO)
+    a.end()
     lane(502, "Run 3", True, "Jumps it", 7.6, 3.4)
     a.text("The model is the same in all three runs. Only its context changed.", 0, 716, 26, "soft")
     a.save("dream")
@@ -263,20 +283,28 @@ def lora():
     A = [[.5 + .5 * math.cos(j * .9) for j in range(n)], [.5 + .5 * math.sin(j * 1.3 + 1) for j in range(n)]]
     base = [[.2 + .8 * abs(math.sin(i * 2.7 + j * 1.9 + i * j)) for j in range(n)] for i in range(n)]
 
-    def heat(m, x, y, color, c=C):
-        for i, r in enumerate(m):
-            for j, v in enumerate(r):
+    ripple = [(0, "opacity:1"), (.9, "opacity:.12"), (1.8, "opacity:1"), (6, "opacity:1")]
+
+    def heat(m, x, y, color, c=C, start=None):
+        """With a start time, the squares update in a wave, one diagonal after another."""
+        for d in range(len(m) + len(m[0]) - 1):
+            if start is not None: a.add(f"<g {a.anim(6, ripple, start + d * .11 - 6)}>")
+            for i, r in enumerate(m):
+                j = d - i
+                if not 0 <= j < len(r): continue
+                v = r[j]
                 a.rect(x + c * j, y + c * i, c - 2, c - 2, color or ("soga" if v > 0 else "indigo"), 2, extra=f'opacity="{max(.06, min(1, abs(v))):.2f}"')
+            if start is not None: a.end()
     mid = top + n * C / 2
     change = [[x / 2 for x in r] for r in matmul(B, A)]
     heat(base, 0, top, "indigo")
     a.text("+", 262, mid + 14, 44, "soft", anchor="middle")
-    heat(B, 304, top, "soga")
+    heat(B, 304, top, "soga", start=0)
     a.text("×", 382, mid + 14, 44, "soft", anchor="middle")
-    heat(A, 416, mid - C, "soga")
+    heat(A, 416, mid - C, "soga", start=.4)
     a.text("=", 688, mid + 14, 44, "soft", anchor="middle")
     heat(base, 740, top, "indigo")
-    heat([[v if v > .3 else 0 for v in r] for r in change], 740, top, "soga")
+    heat([[v if v > .3 else 0 for v in r] for r in change], 740, top, "soga", start=1.4)
     for s1, s2, x, col in (("Frozen", "never updated", 0, "indigo"), ("Trained", "two thin matrices", 304, "soga"), ("Adapted", "same shape", 740, "ink")):
         a.text(s1, x, 266, 29, col, BOLD)
         a.text(s2, x, 298, 24, "soft")
@@ -293,7 +321,7 @@ def lora():
         cells.append((f"Rank {rank}", f"{1 - err:.0%} of it", got))
     for k, (name, note, m) in enumerate(cells):
         x = k * 253
-        heat([[v / peak for v in r] for r in m], x, 416, None, 20)
+        heat([[v / peak for v in r] for r in m], x, 416, None, 20, k * .9 if k else None)
         a.text(name, x, 656, 28, font=BOLD)
         a.text(note, x, 688, 25, "soft")
     a.save("lora")
@@ -302,6 +330,7 @@ def lora():
 def harness():
     """A frame around the model, then two browser windows: the claim against the page."""
     a = Art(690, "A harness checks what happened instead of trusting what the model says")
+    T = 13
     a.rect(3, 22, 954, 172, "none", 22, "soga", 5)
     a.rect(34, 0, 150, 44, "bg", 0)
     a.text("Harness", 46, 34, 31, "soga", BOLD)
@@ -312,6 +341,11 @@ def harness():
         a.rect(x, 62, 218, 104, "panel", 12)
         a.text(name, x + 20, 106, 29, font=BOLD)
         a.text(what, x + 20, 144, 25, "soft")
+        # each part lights up in turn, over and over
+        a.add(f'<g opacity="0" {a.anim(6, [(0, "opacity:0"), (.5, "opacity:1"), (1.5, "opacity:1"), (2, "opacity:0"), (6, "opacity:0")], i * 2 - 6)}>')
+        a.rect(x, 62, 218, 104, "none", 12, "soga", 5)
+        a.end()
+    a.add('<g class="mover"><circle r="11" fill="{soga}"><animateMotion dur="9s" repeatCount="indefinite" path="M25 22H935A22 22 0 0 1 957 44V172A22 22 0 0 1 935 194H25A22 22 0 0 1 3 172V44A22 22 0 0 1 25 22Z"/></circle></g>')
 
     def window(x, title):
         a.text(title, x, 262, 30, font=BOLD)
@@ -319,10 +353,12 @@ def harness():
         for k in range(3): a.dot(x + 24 + k * 24, 304, 7, "faint")
         a.line(f"M{x} 326H{x + 390}", "faint", 2)
 
-    def claim(x):
+    def claim(x, start):
+        a.add('<g class="box">'); a.show(start, T, True)
         a.rect(x, 548, 306, 56, "indigo", 28)
         a.add(f'<path fill="{{indigo}}" d="M{x + 34} 556L{x + 30} 532L{x + 72} 552Z"/>')
         a.text("“Done, I upvoted it.”", x + 153, 585, 27, "bg", BOLD, "middle")
+        a.end(); a.end()
 
     window(0, "First try")
     a.text("Please sign in", 34, 372, 28, font=BOLD)
@@ -331,14 +367,23 @@ def harness():
     window(570, "Second try")
     for k in range(3):
         y = 366 + k * 56
-        a.add(f'<path fill="{{{"soga" if k == 0 else "faint"}}}" d="M{600} {y + 12}L{616} {y - 14}L{632} {y + 12}Z"/>')
+        arrow = f'd="M{600} {y + 12}L{616} {y - 14}L{632} {y + 12}Z"/>'
+        a.add('<path fill="{faint}" ' + arrow)
+        if k == 0: a.show(7.6, T); a.add('<path fill="{soga}" ' + arrow); a.end()
         a.rect(652, y - 10, (270, 220, 248)[k], 18, "ink" if k == 0 else "faint", 9)
-    claim(0); claim(570)
-    a.text("Page check: no vote", 0, 654, 29, font=BOLD)
-    a.text("Page check: vote is there", 570, 654, 29, "soga", BOLD)
+    claim(0, .6); claim(570, 8.6)
+    a.show(2.4, T); a.text("Page check: no vote", 0, 654, 29, font=BOLD); a.end()
+    a.show(10.2, T); a.text("Page check: vote is there", 570, 654, 29, "soga", BOLD); a.end()
+    a.show(4.2, T)
     a.line("M412 404H546M530 388L548 404L530 420", "soga", 5)
     a.text("Harness", 480, 350, 26, "soga", BOLD, "middle")
     a.text("signs in", 480, 380, 26, "soga", anchor="middle")
+    a.end()
+    # a pointer crosses the second page and clicks the vote arrow
+    far, there = "transform:translate(250px,130px)", "transform:translate(0,0)"
+    a.add(f'<g opacity="0" {a.anim(T, [(0, "opacity:0;" + far), (5.4, "opacity:0;" + far), (5.8, "opacity:1;" + far), (7.3, "opacity:1;" + there), (7.5, "opacity:1;transform:translate(0,5px)"), (7.7, "opacity:1;" + there), (8.6, "opacity:1;" + there), (9, "opacity:0;" + there), (T, "opacity:0;" + far)])}>')
+    a.add('<path fill="{ink}" stroke="{bg}" stroke-width="3" stroke-linejoin="round" d="M618 366V402L627 394L634 409L642 405L635 391L647 390Z"/>')
+    a.end()
     a.save("harness")
 
 
@@ -346,28 +391,40 @@ def loops():
     """Orbits for the four loops, then what a careless outer loop does to the scores."""
     a = Art(850, "Four loops, each wrapped around the last, and how the outer one can fool itself")
     cx, cy = 235, 236
-    rows = [("Hill climbing loop", "reads traces, tunes the harness", 218, "soga", 9, "", 16, 1),
-            ("Event-driven loop", "a message or a schedule starts a run", 164, "indigo", 5, "1 15", 8, 2),
-            ("Verification loop", "grades the result, sends it back", 110, "indigo", 5, "22 12", 4, 4),
-            ("Agent loop", "calls tools until the task is done", 56, "indigo", 5, "", 2, 8)]
-    for i, (name, what, r, color, sw, dash, sec, rep) in enumerate(rows):
+    rows = [("Hill climbing loop", "reads traces, tunes the harness", 218, "soga", 9, "", 20),
+            ("Event-driven loop", "a message or a schedule starts a run", 164, "indigo", 5, "1 15", 10),
+            ("Verification loop", "grades the result, sends it back", 110, "indigo", 5, "22 12", 5),
+            ("Agent loop", "calls tools until the task is done", 56, "indigo", 5, "", 2.5)]
+    for i, (name, what, r, color, sw, dash, sec) in enumerate(rows):
         y = 46 + i * 116
         circle = f"M{cx} {cy - r}A{r} {r} 0 0 1 {cx} {cy + r}A{r} {r} 0 0 1 {cx} {cy - r}"
-        a.line(circle, color, sw, f'stroke-dasharray="{dash}"' if dash else "")
+        step = sum(map(int, dash.split()))  # dashed rings turn too
+        a.line(circle, color, sw, f'stroke-dasharray="{dash}" {a.anim(1.6, [(0, "stroke-dashoffset:0"), (1.6, f"stroke-dashoffset:{-step}")], ease="linear")}' if dash else "")
         a.line(f"M{cx - 9} {cy + r - 13}L{cx - 24} {cy + r}L{cx - 9} {cy + r + 13}", color, sw if sw < 9 else 7)
         a.line(f"M506 {y - 10}H554", color, sw, f'stroke-dasharray="{dash}"' if dash else "")
         a.text(name, 572, y, 30, "soga" if color == "soga" else "ink", BOLD)
         for k, part in enumerate((what[:what.index(",") + 1], what[what.index(",") + 2:]) if "," in what else (what.rsplit(" ", 3)[0], " ".join(what.rsplit(" ", 3)[1:]))):
             a.text(part, 572, y + 33 + k * 29, 25, "soft")
-        a.add(f'<g class="mover"><circle r="{11 if sw < 9 else 14}" fill="{{ink}}"><animateMotion dur="{sec}s" repeatCount="{rep}" fill="freeze" path="{circle}"/></circle></g>')
+        a.add(f'<g class="mover"><circle r="{11 if sw < 9 else 14}" fill="{{ink}}"><animateMotion dur="{sec}s" repeatCount="indefinite" path="{circle}"/></circle></g>')
     # Scores from the small program in the README, after each change it kept.
     a.text("Climbing on the practice score alone", 0, 548, 30, font=BOLD)
     X, Y = [40, 270, 500, 730], lambda v: 790 - v * 190
     for v in (0, .5, 1): a.line(f"M20 {Y(v):.0f}H750", "faint", 2)
-    for scores, color, name, dy in (((.25, .5, .75, 1), "indigo", "Practice", 0), ((.5, .75, 1, .5), "soga", "Hidden", 0)):
-        a.line("M" + "L".join(f"{x} {Y(v):.0f}" for x, v in zip(X, scores)), color, 6)
-        for x, v in zip(X, scores): a.dot(x, Y(v), 9, color)
+    T, at = 12, (0, 1.6, 4, 6.4)  # when each change lands
+    for scores, color, name in (((.25, .5, .75, 1), "indigo", "Practice"), ((.5, .75, 1, .5), "soga", "Hidden")):
+        pts = [(x, Y(v)) for x, v in zip(X, scores)]
+        for k, (x, y) in enumerate(pts):
+            if k:
+                (x0, y0), n = pts[k - 1], math.dist(pts[k - 1], (x, y))
+                off, on = f"opacity:0;stroke-dashoffset:{n:.0f}", "opacity:1;stroke-dashoffset:0"
+                a.line(f"M{x0} {y0:.0f}L{x} {y:.0f}", color, 6, f'stroke-dasharray="{n:.0f} {n + 20:.0f}" '
+                       + a.anim(T, [(0, off), (at[k] - .01, off), (at[k], off.replace("opacity:0", "opacity:1")), (at[k] + 1, on), (T - .4, on), (T, on.replace("opacity:1", "opacity:0"))]))
+                a.show(at[k] + .8, T)
+            a.dot(x, y, 9, color)
+            if k: a.end()
+        a.show(at[-1] + 1.2, T)
         a.text(f"{name} {scores[-1]:.0%}", 768, Y(scores[-1]) + 9, 27, color, BOLD)
+        a.end()
     for x, t in zip(X, ("start", "1st change", "2nd change", "3rd change")):
         a.text(t, x, 836, 25, "soft", anchor="start" if t == "start" else "middle")
     a.save("loops")
@@ -382,8 +439,7 @@ def semif():
     """Two ways to get a decision: write it out token by token, or read it in one pass."""
     a = Art(706, "A semantic if: writing the answer token by token against reading it in one pass")
 
-    def pop(x, y, delay):
-        a.add(f'<g transform="translate({x:.1f} {y:.1f})"><g class="bloom" style="animation-delay:{delay:.2f}s">')
+    T = 11
 
     a.rect(0, 0, 560, 66, "panel", 30)
     a.add('<path fill="{panel}" d="M40 58L30 86L78 60Z"/>')
@@ -397,9 +453,10 @@ def semif():
     pad = (W - 8 * 12 - sum(BOLD.width(t, 28) for t in tokens)) / 18
     for k, t in enumerate(tokens):
         w = BOLD.width(t, 28) + 2 * pad
-        pop(x + w / 2, 196, k * .45)
-        a.rect(-w / 2, -30, w, 60, "indigo" if t == "hard" else "panel", 8)
-        a.add(f'<path fill="{{{"bg" if t == "hard" else "ink"}}}" d="{BOLD.path(t, -BOLD.width(t, 28) / 2, 10, 28)}"/></g></g>')
+        a.add('<g class="box">'); a.show(.6 + k * .8, T, True)
+        a.rect(x, 166, w, 60, "indigo" if t == "hard" else "panel", 8)
+        a.text(t, x + w / 2, 206, 28, "bg" if t == "hard" else "ink", BOLD, "middle")
+        a.end(); a.end()
         x += w + 12
     a.line("M0 254H960", "faint", 2)
 
@@ -412,12 +469,17 @@ def semif():
         arc = f"M{cx - r} 440A{r} {r} 0 0 1 {cx + r} 440"
         a.line(arc, "faint", 22)
         half = math.pi * r
-        a.line(arc, "soga" if best else "indigo", 22, f'stroke-dasharray="{half * q:.1f} {full:.1f}"')
+        a.line(arc, "soga" if best else "indigo", 22, f'stroke-dasharray="{half * q:.1f} {full:.1f}" ' + a.anim(T, [
+            (0, f"opacity:0;stroke-dasharray:0 {full:.1f}"), (.6, f"opacity:0;stroke-dasharray:0 {full:.1f}"), (.7, f"opacity:1;stroke-dasharray:0 {full:.1f}"),
+            (1.5, f"opacity:1;stroke-dasharray:{half * q:.1f} {full:.1f}"), (T - .4, f"opacity:1;stroke-dasharray:{half * q:.1f} {full:.1f}"), (T, f"opacity:0;stroke-dasharray:{half * q:.1f} {full:.1f}")]))
+        a.show(1.3, T)
         a.text(f"{q:.0%}", cx, 436, 38, "soga" if best else "ink", BOLD, "middle")
+        a.end()
         a.text(word, cx, 492, 29, "ink", BOLD if best else REG, "middle")
 
-    a.line("M480 520V556M466 543L480 557L494 543", "soft", 4)
+    a.show(1.9, T); a.line("M480 520V556M466 543L480 557L494 543", "soft", 4); a.end()
     a.rect(0, 574, W, 126, "panel", 14)
+    a.show(2.3, T); a.rect(10, 588, W - 20, 54, "none", 10, "soga", 4); a.end()  # the branch taken
     a.text("if", 32, 626, 30, "soga", BOLD)
     a.text("hard is above 50%", 66, 626, 30)
     a.text("use the large model", 420, 626, 30, font=BOLD)
