@@ -225,18 +225,18 @@ hidden cases: 100% before the last change, 50% after
 
 </details>
 
-## Semantic if: read the decision, don't generate it
+## Semantic if: one pass, then decide
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="./assets/semif-dark.svg">
-  <img src="./assets/semif-light.svg" alt="The request 'Compare our last three reports' is judged for how much work it takes. Writing the answer as JSON takes nine tokens, one pass each. Reading the scores takes one pass: easy 7 percent, medium 23 percent, hard 70 percent. Ordinary code then says: if hard is above 50 percent use the large model, else use the small one." width="100%">
+  <img src="./assets/semif-light.svg" alt="A race on one time axis for the request 'Compare our last three reports'. Reading the scores takes one pass and is done: easy 7 percent, medium 23 percent, hard 70 percent, so ordinary code picks the large model. Writing the same answer as JSON takes nine passes, one per token, and is still running long after." width="100%">
 </picture>
 
-Many decisions in software are small: is this request easy or hard, which team gets this ticket? A chat model can answer, but it writes a sentence or some JSON that your code turns straight back into an `if`. Before it writes anything, though, it has already scored every possible next token. Offer it a few answer words, read their scores, and stop. It can still pick the wrong option, but never one you didn't offer.
+A model runs once for every token it writes. Ask it to label a request as JSON and you wait for the brackets, the quotes and the key, when all you wanted was one word. But the first pass has already scored every possible next token. So offer a few answer words, read their scores, and stop. **One pass, no text to generate or parse, and a decision your `if` can use.**
 
-The details decide whether it works. Each answer word should be a single token. Labels like A, B and C can make a model favour a position, so I prefer reading the word itself. The scores also lean towards some words, which one correction per category, learned from labelled examples, can often fix. And the rule goes before the request, so the server can reuse that part every time.
+How much time that saves depends on the setup, because the first pass also has to read the prompt. In [SemIf](https://github.com/TheoLeeCJ/SemIf-OpenJev)'s published test, 21 yes/no decisions took 1.0 second by reading scores and 5.3 seconds by writing a short list, with the same 4B model on one RTX 3090. Putting the rule before the request saves more, since the server can reuse the part that never changes.
 
-The idea became popular through Jev, a closed service by TypeSafe. The open project I learned the method from is [SemIf](https://github.com/TheoLeeCJ/SemIf-OpenJev), which does it with open models.
+Fast doesn't mean right: it can still pick the wrong option, though never one you didn't offer. Two things help. Make each answer word a single token, and read the word itself, because labels like A, B and C can make a model favour a position. The idea became popular through Jev, a closed service by TypeSafe; SemIf is the open project I learned the method from.
 
 <details>
 <summary>Try it in Python</summary>

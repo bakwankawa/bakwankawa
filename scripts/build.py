@@ -436,55 +436,61 @@ def softmax(z):
 
 
 def semif():
-    """Two ways to get a decision: write it out token by token, or read it in one pass."""
-    a = Art(706, "A semantic if: writing the answer token by token against reading it in one pass")
-
-    T = 11
+    """A race on one time axis: reading the decision takes one pass, writing it takes nine."""
+    a = Art(806, "One pass is enough: the decision is read while the written answer is still on its way")
+    T, begin, each, col = 11, .6, .8, W / 9  # seconds for the story, its start, one pass; width of one pass
 
     a.rect(0, 0, 560, 66, "panel", 30)
     a.add('<path fill="{panel}" d="M40 58L30 86L78 60Z"/>')
     a.text("Compare our last three reports", 30, 43, 29)
     a.text("How much work is this?", 960, 43, 29, "ink", BOLD, "end")
 
-    a.text("Write the answer", 0, 146, 30, font=BOLD)
-    a.text("one pass for every token", 960, 146, 26, "soft", anchor="end")
-    x = 0
-    tokens = ["{", "“", "level", "”", ":", "“", "hard", "”", "}"]
-    pad = (W - 8 * 12 - sum(BOLD.width(t, 28) for t in tokens)) / 18
-    for k, t in enumerate(tokens):
-        w = BOLD.width(t, 28) + 2 * pad
-        a.add('<g class="box">'); a.show(.6 + k * .8, T, True)
-        a.rect(x, 166, w, 60, "indigo" if t == "hard" else "panel", 8)
-        a.text(t, x + w / 2, 206, 28, "bg" if t == "hard" else "ink", BOLD, "middle")
+    def block(k, y, label, fill, ink):
+        a.add('<g class="box">'); a.show(begin + (k + 1) * each - .4, T, True)
+        a.rect(k * col + 4, y, col - 8, 60, fill, 8)
+        a.text(label, (k + .5) * col, y + 40, 28, ink, BOLD, "middle")
         a.end(); a.end()
-        x += w + 12
-    a.line("M0 254H960", "faint", 2)
 
-    a.text("Read the scores", 0, 312, 30, "soga", BOLD)
-    a.text("one pass, then stop", 960, 312, 26, "soft", anchor="end")
     words, probs = ["easy", "medium", "hard"], softmax([0, 1.25, 2.35])
-    for k, (word, q) in enumerate(zip(words, probs)):
-        cx, best = 160 + k * 320, q == max(probs)
-        full, r = 2 * math.pi * 84, 84
-        arc = f"M{cx - r} 440A{r} {r} 0 0 1 {cx + r} 440"
-        a.line(arc, "faint", 22)
-        half = math.pi * r
-        a.line(arc, "soga" if best else "indigo", 22, f'stroke-dasharray="{half * q:.1f} {full:.1f}" ' + a.anim(T, [
-            (0, f"opacity:0;stroke-dasharray:0 {full:.1f}"), (.6, f"opacity:0;stroke-dasharray:0 {full:.1f}"), (.7, f"opacity:1;stroke-dasharray:0 {full:.1f}"),
-            (1.5, f"opacity:1;stroke-dasharray:{half * q:.1f} {full:.1f}"), (T - .4, f"opacity:1;stroke-dasharray:{half * q:.1f} {full:.1f}"), (T, f"opacity:0;stroke-dasharray:{half * q:.1f} {full:.1f}")]))
-        a.show(1.3, T)
-        a.text(f"{q:.0%}", cx, 436, 38, "soga" if best else "ink", BOLD, "middle")
-        a.end()
-        a.text(word, cx, 492, 29, "ink", BOLD if best else REG, "middle")
+    a.text("Read the scores", 0, 146, 30, "soga", BOLD)
+    a.text("1 pass", 960, 148, 40, "soga", BOLD, "end")
+    a.rect(4, 166, W - 8, 60, "none", 8, "faint", 2)
+    block(0, 166, "read", "soga", "bg")
+    a.show(begin + each, T); a.text("Done. The rest of this time is saved.", col + 20, 205, 27, "soga", BOLD); a.end()
+    a.text("Write the answer", 0, 292, 30, font=BOLD)
+    a.text("9 passes", 960, 294, 40, "ink", BOLD, "end")
+    a.rect(4, 312, W - 8, 60, "none", 8, "faint", 2)
+    for k, t in enumerate(["{", "“", "level", "”", ":", "“", "hard", "”", "}"]):
+        block(k, 312, t, "indigo" if t == "hard" else "panel", "bg" if t == "hard" else "ink")
+    a.line("M4 402H774M760 392L774 402L760 412", "soft", 3)
+    a.text("inference time", 960, 411, 25, "soft", anchor="end")
+    far = f"transform:translate({W - 8}px,0)"
+    a.add(f'<g opacity="0" {a.anim(T, [(0, "opacity:0;transform:none"), (begin - .1, "opacity:0;transform:none"), (begin, "opacity:1;transform:none"), (begin + 9 * each, "opacity:1;" + far), (begin + 9 * each + .4, "opacity:0;" + far), (T, "opacity:0;" + far)], ease="linear")}>')
+    a.line("M4 160V232M4 306V402", "ink", 4)
+    a.end()
 
-    a.show(1.9, T); a.line("M480 520V556M466 543L480 557L494 543", "soft", 4); a.end()
-    a.rect(0, 574, W, 126, "panel", 14)
-    a.show(2.3, T); a.rect(10, 588, W - 20, 54, "none", 10, "soga", 4); a.end()  # the branch taken
-    a.text("if", 32, 626, 30, "soga", BOLD)
-    a.text("hard is above 50%", 66, 626, 30)
-    a.text("use the large model", 420, 626, 30, font=BOLD)
-    a.text("else", 32, 672, 30, "soga", BOLD)
-    a.text("use the small one", 420, 672, 30, font=BOLD)
+    for k, (word, q) in enumerate(zip(words, probs)):
+        cx, best, r = 160 + k * 320, q == max(probs), 84
+        full, half = 2 * math.pi * r, math.pi * r
+        arc = f"M{cx - r} 540A{r} {r} 0 0 1 {cx + r} 540"
+        a.line(arc, "faint", 22)
+        zero, there = f"stroke-dasharray:0 {full:.1f}", f"stroke-dasharray:{half * q:.1f} {full:.1f}"
+        t0 = begin + each - .1
+        a.line(arc, "soga" if best else "indigo", 22, f'stroke-dasharray="{half * q:.1f} {full:.1f}" ' + a.anim(T, [
+            (0, "opacity:0;" + zero), (t0, "opacity:0;" + zero), (t0 + .1, "opacity:1;" + zero), (t0 + .6, "opacity:1;" + there), (T - .4, "opacity:1;" + there), (T, "opacity:0;" + there)]))
+        a.show(t0 + .4, T)
+        a.text(f"{q:.0%}", cx, 536, 38, "soga" if best else "ink", BOLD, "middle")
+        a.end()
+        a.text(word, cx, 592, 29, "ink", BOLD if best else REG, "middle")
+
+    a.show(2.1, T); a.line("M480 620V656M466 643L480 657L494 643", "soft", 4); a.end()
+    a.rect(0, 674, W, 126, "panel", 14)
+    a.show(2.4, T); a.rect(10, 686, W - 20, 54, "none", 10, "soga", 4); a.end()  # the branch taken
+    a.text("if", 32, 724, 30, "soga", BOLD)
+    a.text("hard is above 50%", 66, 724, 30)
+    a.text("use the large model", 420, 724, 30, font=BOLD)
+    a.text("else", 32, 776, 30, "soga", BOLD)
+    a.text("use the small one", 420, 776, 30, font=BOLD)
     a.save("semif")
 
 
